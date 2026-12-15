@@ -1,0 +1,118 @@
+# GymTracker
+
+Aplicación web full stack para gestionar **ejercicios** y **rutinas de entrenamiento**. Cualquier visitante puede explorar las rutinas y los ejercicios publicados; los administradores gestionan el catálogo desde un panel privado (alta, modificación y baja), y los usuarios registrados pueden consultar a un asistente conversacional con IA que responde en base a los datos de la aplicación.
+
+Trabajo Práctico Final — Metodologías y Desarrollos Web (UAI, 2026).
+
+## Integrantes
+
+| Integrante | Modelo a cargo |
+| --- | --- |
+| _Nombre y apellido_ | `Exercise` (ejercicios) |
+| _Nombre y apellido_ | `Routine` (rutinas) |
+
+## Stack tecnológico
+
+| Capa | Tecnología |
+| --- | --- |
+| Backend | Node.js, Express 5, TypeScript, Mongoose, Zod |
+| Base de datos | MongoDB Atlas (NoSQL) |
+| Autenticación | Better Auth (email/contraseña y Google, plugin `admin` para roles y sesiones) |
+| Frontend | React, Vite, TypeScript, React Router, React Hook Form, Zod |
+| Estado global | Redux Toolkit y RTK Query |
+| Almacenamiento de imágenes | Cloudflare R2 / Amazon S3 |
+| Agente LLM | Anthropic API con _tool use_ |
+| Documentación de la API | Swagger 2.0 (`/api/docs`) |
+
+## Arquitectura
+
+```
+frontend/ (React SPA)  ──HTTP + cookie de sesión──▶  backend/ (Express API REST)  ──▶  MongoDB Atlas
+                                                         ├─ /api/auth/*       Better Auth
+                                                         ├─ /api/exercises    CRUD (baja lógica)
+                                                         ├─ /api/routines     CRUD (baja física)
+                                                         ├─ /api/uploads      imágenes → S3/R2
+                                                         ├─ /api/agent/chat   agente LLM
+                                                         └─ /api/docs         Swagger
+```
+
+Flujo de un dato: formulario (React Hook Form + Zod) → RTK Query → ruta Express → middleware (`attachSession`, `requireAdmin`) → controlador (validación Zod) → modelo Mongoose → MongoDB.
+
+Roles: todo usuario registrado recibe `user`. Las operaciones de escritura exigen rol `admin` (401 sin sesión, 403 sin permisos).
+
+## Funcionalidades opcionales implementadas
+
+Inicio de sesión con Google, paginación (`?page=&limit=`), panel de usuarios/roles/sesiones, agente LLM, API documentada con Swagger 2.0 e imágenes en almacenamiento externo.
+
+## Requisitos previos
+
+- Node.js 20 o superior
+- Una base MongoDB (se recomienda un cluster gratuito de MongoDB Atlas)
+- Opcionales: credenciales OAuth de Google, un bucket S3/R2 y una API key de Anthropic
+
+## Ejecución local
+
+```bash
+git clone <url-del-repositorio>
+cd gymtracker
+
+# Backend
+cd backend
+cp .env.example .env      # completar los valores
+npm install
+npm run seed              # datos de ejemplo + usuarios de prueba
+npm run dev               # http://localhost:4000  (docs en /api/docs)
+
+# Frontend (otra terminal)
+cd frontend
+cp .env.example .env
+npm install
+npm run dev               # http://localhost:5173
+```
+
+Usuarios creados por el seed: `admin@gymtracker.test` (admin) y `user@gymtracker.test` (user). Las contraseñas se definen con `SEED_ADMIN_PASSWORD` y `SEED_USER_PASSWORD` en `backend/.env`; si no se definen, el seed usa valores por defecto que figuran en `backend/src/scripts/seed.ts` y deben cambiarse en producción.
+
+## Variables de entorno
+
+### Backend (`backend/.env.example`)
+
+| Variable | Descripción |
+| --- | --- |
+| `NODE_ENV` | `development` o `production` (en producción las cookies son `SameSite=None; Secure`) |
+| `PORT` | Puerto del servidor (por defecto 4000) |
+| `BACKEND_URL` | URL pública del backend |
+| `FRONTEND_URL` | URL pública del frontend (origen permitido por CORS y por Better Auth) |
+| `MONGODB_URI` | Cadena de conexión a MongoDB |
+| `BETTER_AUTH_SECRET` | Secreto aleatorio de 32+ caracteres |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciales OAuth de Google (opcional) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | Almacenamiento de imágenes (opcional) |
+| `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM (opcional) |
+| `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | Contraseñas de los usuarios del seed (opcional) |
+
+### Frontend (`frontend/.env.example`)
+
+| Variable | Descripción |
+| --- | --- |
+| `VITE_API_URL` | URL pública del backend |
+
+## Despliegue
+
+1. **Base de datos**: crear un cluster en MongoDB Atlas y permitir el acceso desde las IP del proveedor (`0.0.0.0/0` en un TP).
+2. **Backend** (Render, Web Service): root `backend`, build `npm install && npm run build`, start `npm start`. Cargar todas las variables con `NODE_ENV=production`, `BACKEND_URL` y `FRONTEND_URL` con las URLs públicas.
+3. **Frontend** (Vercel o Render Static Site): root `frontend`, build `npm run build`, salida `dist`. Definir `VITE_API_URL` con la URL del backend. Ya incluye reglas para que las rutas del SPA funcionen al recargar (`vercel.json` y `public/_redirects`).
+4. **Google**: en Google Cloud Console agregar como URI de redirección autorizada `<BACKEND_URL>/api/auth/callback/google`.
+5. **Datos**: ejecutar `npm run seed` una vez apuntando a la base de producción (`MONGODB_URI` de producción) para cargar los datos de ejemplo y los usuarios de prueba.
+
+## API
+
+La documentación interactiva está en `/api/docs`. Resumen de los recursos:
+
+| Acción | Método | Ruta | Acceso |
+| --- | --- | --- | --- |
+| Listar | GET | `/api/<recurso>?page=&limit=&search=` | Público |
+| Obtener | GET | `/api/<recurso>/:id` | Público |
+| Crear | POST | `/api/<recurso>` | Admin |
+| Modificar | PUT / PATCH | `/api/<recurso>/:id` | Admin |
+| Eliminar | DELETE | `/api/<recurso>/:id` | Admin |
+
+`<recurso>` es `exercises` o `routines`. En `exercises`, DELETE realiza baja **lógica** (`active=false`) y `?hard=true` baja **física**; en `routines` la baja es física.

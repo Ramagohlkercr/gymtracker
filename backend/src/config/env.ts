@@ -1,13 +1,18 @@
 import "dotenv/config";
 import { z } from "zod";
 
+const stripTrailingSlash = (s: string) => s.replace(/\/+$/, "");
+
 const schema = z.object({
   NODE_ENV: z.string().default("development"),
   PORT: z.coerce.number().default(4000),
   MONGODB_URI: z.string().min(1, "MONGODB_URI es obligatoria"),
   BETTER_AUTH_SECRET: z.string().min(16, "BETTER_AUTH_SECRET debe tener al menos 16 caracteres"),
-  BACKEND_URL: z.string().default("http://localhost:4000"),
-  FRONTEND_URL: z.string().default("http://localhost:5173"),
+  BACKEND_URL: z
+    .string()
+    .default(process.env.RENDER_EXTERNAL_URL || "http://localhost:4000")
+    .transform(stripTrailingSlash),
+  FRONTEND_URL: z.string().default("http://localhost:5173").transform(stripTrailingSlash),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   S3_ENDPOINT: z.string().optional(),
@@ -17,7 +22,7 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_PUBLIC_URL: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
-  AGENT_MODEL: z.string().default("claude-sonnet-5-5"),
+  AGENT_MODEL: z.string().default("claude-sonnet-4-5-20250929"),
 });
 
 const parsed = schema.safeParse(process.env);

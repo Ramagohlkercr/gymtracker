@@ -19,6 +19,8 @@ const exercises = [
   { name: "Curl de bíceps", muscleGroup: "brazos", difficulty: 1, requiresEquipment: true, description: "Flexión de codo con mancuernas." },
   { name: "Burpees", muscleGroup: "cuerpo completo", difficulty: 4, requiresEquipment: false, description: "Ejercicio dinámico de alta intensidad." },
   { name: "Trote continuo", muscleGroup: "cardio", difficulty: 2, requiresEquipment: false, description: "Carrera a ritmo constante." },
+  { name: "Zancadas", muscleGroup: "piernas", difficulty: 2, requiresEquipment: false, description: "Paso largo alternado trabajando cuádriceps y glúteos." },
+  { name: "Fondos en paralelas", muscleGroup: "brazos", difficulty: 3, requiresEquipment: true, description: "Trabajo focalizado de tríceps y pecho inferior." },
 ];
 for (const e of exercises) await Exercise.updateOne({ name: e.name }, { $setOnInsert: e }, { upsert: true });
 
@@ -28,6 +30,7 @@ const routines = [
   { name: "Empuje y tracción", level: "intermedio", durationMinutes: 60, featured: true, description: "Fuerza de tren superior.", exercises: await byName("Press de banca", "Dominadas", "Press militar", "Curl de bíceps") },
   { name: "Fuerza avanzada", level: "avanzado", durationMinutes: 75, featured: false, description: "Levantamientos básicos pesados.", exercises: await byName("Sentadilla", "Peso muerto", "Press de banca", "Dominadas") },
   { name: "HIIT express", level: "intermedio", durationMinutes: 20, featured: false, description: "Intervalos de alta intensidad.", exercises: await byName("Burpees", "Flexiones", "Plancha") },
+  { name: "Piernas y core en casa", level: "principiante", durationMinutes: 35, featured: true, description: "Tren inferior y zona media sin necesidad de máquinas.", exercises: await byName("Sentadilla", "Zancadas", "Plancha") },
 ];
 for (const r of routines) await Routine.updateOne({ name: r.name }, { $setOnInsert: r }, { upsert: true });
 

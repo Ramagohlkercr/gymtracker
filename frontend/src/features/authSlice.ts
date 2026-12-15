@@ -12,10 +12,12 @@ interface AuthState {
   status: "loading" | "ready";
 }
 
-// Sincroniza el estado global con la sesión del servidor (cookie).
+// Sincroniza el estado global con la sesión del servidor (cookie), guardando solo campos serializables.
 export const fetchSession = createAsyncThunk("auth/fetchSession", async () => {
   const { data } = await authClient.getSession();
-  return (data?.user as User | undefined) ?? null;
+  const u = data?.user as User | undefined;
+  if (!u) return null;
+  return { id: u.id, name: u.name, email: u.email, role: u.role ?? "user" };
 });
 
 export const signOut = createAsyncThunk("auth/signOut", async () => {
@@ -27,7 +29,12 @@ const initialState: AuthState = { user: null, status: "loading" };
 const slice = createSlice({
   name: "auth",
   initialState,
-  reducers: {},
+  reducers: {
+    clearSession(state) {
+      state.user = null;
+      state.status = "ready";
+    },
+  },
   extraReducers: (b) => {
     b.addCase(fetchSession.fulfilled, (s, a) => {
       s.user = a.payload;
@@ -42,4 +49,5 @@ const slice = createSlice({
     });
   },
 });
+export const { clearSession } = slice.actions;
 export default slice.reducer;

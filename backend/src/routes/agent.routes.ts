@@ -17,12 +17,13 @@ const bodySchema = z.object({
 const tools: Anthropic.Tool[] = [
   {
     name: "search_exercises",
-    description: "Busca ejercicios activos por texto y/o grupo muscular.",
+    description: "Busca ejercicios activos por texto, grupo muscular y/o si requieren equipo.",
     input_schema: {
       type: "object",
       properties: {
         search: { type: "string", description: "Texto a buscar en el nombre" },
         muscleGroup: { type: "string", description: "pecho, espalda, piernas, hombros, brazos, core, cardio o cuerpo completo" },
+        requiresEquipment: { type: "boolean", description: "true si requiere equipo, false si no requiere equipo" },
       },
     },
   },
@@ -31,6 +32,18 @@ const tools: Anthropic.Tool[] = [
     description: "Lista rutinas, opcionalmente filtradas por nivel (principiante, intermedio, avanzado). Incluye sus ejercicios.",
     input_schema: { type: "object", properties: { level: { type: "string" } } },
   },
+  {
+    name: "recommend_routine",
+    description: "Recomienda rutinas filtrando por duración máxima en minutos, nivel y/o si son aptas sin equipamiento.",
+    input_schema: {
+      type: "object",
+      properties: {
+        maxDurationMinutes: { type: "number", description: "Duración máxima disponible en minutos" },
+        level: { type: "string", description: "principiante, intermedio o avanzado" },
+        withoutEquipment: { type: "boolean", description: "Si es true, prioriza rutinas cuyos ejercicios no requieran equipo" },
+      },
+    },
+  },
 ];
 
 async function runTool(name: string, input: Record<string, unknown>) {
@@ -38,12 +51,35 @@ async function runTool(name: string, input: Record<string, unknown>) {
     const filter: Record<string, unknown> = { active: true };
     if (typeof input.search === "string" && input.search) filter.name = { $regex: escapeRegex(input.search), $options: "i" };
     if (typeof input.muscleGroup === "string" && input.muscleGroup) filter.muscleGroup = input.muscleGroup;
+    if (typeof input.requiresEquipment === "boolean") filter.requiresEquipment = input.requiresEquipment;
     return Exercise.find(filter).limit(15).select("name muscleGroup difficulty requiresEquipment description").lean();
   }
   if (name === "search_routines") {
     const filter: Record<string, unknown> = {};
     if (typeof input.level === "string" && input.level) filter.level = input.level;
-    return Routine.find(filter).limit(10).populate({ path: "exercises", match: { active: true }, select: "name muscleGroup" }).lean();
+    return Routine.find(filter)
+      .limit(10)
+      .populate({ path: "exercises", match: { active: true }, select: "name muscleGroup requiresEquipment" })
+      .lean();
+  }
+  if (name === "recommend_routine") {
+    const filter: Record<string, unknown> = {};
+    if (typeof input.level === "string" && input.level) filter.level = input.level;
+    if (typeof input.maxDurationMinutes === "number" && input.maxDurationMinutes > 0) {
+      filter.durationMinutes = { $lte: input.maxDurationMinutes };
+    }
+    const list = await Routine.find(filter)
+      .limit(10)
+      .populate<{ exercises: { name: string; muscleGroup: string; requiresEquipment: boolean }[] }>({
+        path: "exercises",
+        match: { active: true },
+        select: "name muscleGroup requiresEquipment",
+      })
+      .lean();
+    if (input.withoutEquipment === true) {
+      return list.filter((r) => r.exercises.every((e) => !e.requiresEquipment));
+    }
+    return list;
   }
   return { error: "Herramienta desconocida" };
 }
@@ -53,29 +89,37 @@ agentRouter.post("/chat", requireAuth, async (req, res) => {
   const { messages } = bodySchema.parse(req.body);
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const convo: Anthropic.MessageParam[] = messages.map((m) => ({ role: m.role, content: m.content }));
+  const toolsUsed = new Set<string>();
 
   for (let i = 0; i < 5; i++) {
-    const response = await client.messages.create({
-      model: env.AGENT_MODEL,
-      max_tokens: 1024,
-      system:
-        "Sos el asistente de GymTracker. Respondé en español, de forma breve. Para responder usá SIEMPRE las herramientas y basate solo en los datos de la aplicación; si no hay datos, decilo.",
-      tools,
-      messages: convo,
-    });
+    let response: Anthropic.Message;
+    try {
+      response = await client.messages.create({
+        model: env.AGENT_MODEL,
+        max_tokens: 1024,
+        system:
+          "Sos el asistente de GymTracker. Respondé en español, de forma breve y clara. Para responder usá SIEMPRE las herramientas y basate solo en los datos reales de la aplicación; si no hay datos, decilo.",
+        tools,
+        messages: convo,
+      });
+    } catch (err) {
+      console.error("Error del agente LLM:", err);
+      throw new HttpError(502, "No se pudo consultar al modelo de IA en este momento");
+    }
     if (response.stop_reason !== "tool_use") {
       const reply = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
-      return res.json({ reply });
+      return res.json({ reply, toolsUsed: [...toolsUsed] });
     }
     convo.push({ role: "assistant", content: response.content });
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of response.content) {
       if (block.type === "tool_use") {
+        toolsUsed.add(block.name);
         const out = await runTool(block.name, block.input as Record<string, unknown>);
         results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(out) });
       }
     }
     convo.push({ role: "user", content: results });
   }
-  res.json({ reply: "No pude completar la consulta, probá reformularla." });
+  res.json({ reply: "No pude completar la consulta, probá reformularla.", toolsUsed: [...toolsUsed] });
 });

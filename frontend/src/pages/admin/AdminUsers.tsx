@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { authErrorMessage } from "../../app/api";
 import { authClient } from "../../app/authClient";
-import { useAppSelector } from "../../app/store";
+import { useAppDispatch, useAppSelector } from "../../app/store";
+import { ConfirmModal } from "../../components/ConfirmModal";
+import { TableSkeleton } from "../../components/Skeletons";
+import { pushToast } from "../../features/toastSlice";
 
 interface U { id: string; name: string; email: string; role?: string | null; banned?: boolean | null }
 interface S { token: string; userAgent?: string | null; ipAddress?: string | null; expiresAt: string | Date }
@@ -8,75 +12,203 @@ interface S { token: string; userAgent?: string | null; ipAddress?: string | nul
 // Panel de sesiones y permisos: lista usuarios, cambia roles y revoca sesiones.
 export default function AdminUsers() {
   const me = useAppSelector((s) => s.auth.user);
+  const dispatch = useAppDispatch();
+
   const [users, setUsers] = useState<U[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<U | null>(null);
   const [sessions, setSessions] = useState<S[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
+  const [revokingAll, setRevokingAll] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const { data, error } = await authClient.admin.listUsers({ query: { limit: 100 } });
-    if (error) return setError(error.message ?? "Error al listar usuarios");
-    setUsers(data.users as U[]);
+    setLoading(true);
+    setError("");
+    try {
+      const { data, error } = await authClient.admin.listUsers({ query: { limit: 100 } });
+      if (error) return setError(authErrorMessage(error, "Error al listar usuarios"));
+      setUsers(data.users as U[]);
+    } catch {
+      setError("No se pudo conectar con el servidor para listar usuarios");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
   useEffect(() => { void load(); }, [load]);
 
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+  }, [users, search]);
+
   const setRole = async (u: U, role: "user" | "admin") => {
-    const { error } = await authClient.admin.setRole({ userId: u.id, role });
-    if (error) setError(error.message ?? "No se pudo cambiar el rol");
-    await load();
+    setError("");
+    try {
+      const { error } = await authClient.admin.setRole({ userId: u.id, role });
+      if (error) {
+        const msg = authErrorMessage(error, "No se pudo cambiar el rol");
+        setError(msg);
+        return dispatch(pushToast(msg, "error"));
+      }
+      dispatch(pushToast(`Rol de ${u.name} actualizado a ${role}`));
+      await load();
+    } catch {
+      dispatch(pushToast("Error de conexión al cambiar el rol", "error"));
+    }
   };
 
   const showSessions = async (u: U) => {
     setSelected(u);
-    const { data, error } = await authClient.admin.listUserSessions({ userId: u.id });
-    if (error) return setError(error.message ?? "Error al listar sesiones");
-    setSessions(data.sessions as S[]);
+    setLoadingSessions(true);
+    try {
+      const { data, error } = await authClient.admin.listUserSessions({ userId: u.id });
+      if (error) return setError(authErrorMessage(error, "Error al listar sesiones"));
+      setSessions(data.sessions as S[]);
+    } catch {
+      setError("No se pudieron cargar las sesiones del usuario");
+    } finally {
+      setLoadingSessions(false);
+    }
   };
 
   const revoke = async (token: string) => {
-    await authClient.admin.revokeUserSession({ sessionToken: token });
-    if (selected) await showSessions(selected);
+    try {
+      const { error } = await authClient.admin.revokeUserSession({ sessionToken: token });
+      if (error) return dispatch(pushToast(authErrorMessage(error, "No se pudo revocar la sesión"), "error"));
+      dispatch(pushToast("Sesión revocada", "info"));
+      if (selected) await showSessions(selected);
+    } catch {
+      dispatch(pushToast("Error de conexión al revocar la sesión", "error"));
+    }
   };
-  const revokeAll = async (u: U) => {
-    await authClient.admin.revokeUserSessions({ userId: u.id });
-    await showSessions(u);
+
+  const revokeAll = async () => {
+    if (!selected || revokingAll) return;
+    setRevokingAll(true);
+    try {
+      const { error } = await authClient.admin.revokeUserSessions({ userId: selected.id });
+      if (error) return dispatch(pushToast(authErrorMessage(error, "No se pudieron revocar las sesiones"), "error"));
+      dispatch(pushToast(`Sesiones de ${selected.name} revocadas`, "info"));
+      await showSessions(selected);
+    } catch {
+      dispatch(pushToast("Error de conexión al revocar las sesiones", "error"));
+    } finally {
+      setRevokingAll(false);
+      setConfirmRevokeAll(false);
+    }
   };
 
   return (
-    <>
-      <h2>Usuarios y sesiones</h2>
+    <div className="stack">
+      <div className="row between">
+        <h2 style={{ margin: 0 }}>Usuarios y sesiones ({users.length})</h2>
+      </div>
+
+      <div className="toolbar">
+        <input
+          className="search-input"
+          type="search"
+          placeholder="Buscar usuario por nombre o email…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
       {error && <p className="error">{error}</p>}
-      <table>
-        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th></th></tr></thead>
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <td>{u.name}</td><td>{u.email}</td>
-              <td>
-                <select value={u.role ?? "user"} disabled={u.id === me?.id} onChange={(e) => setRole(u, e.target.value as "user" | "admin")}>
-                  <option>user</option><option>admin</option>
-                </select>
-              </td>
-              <td><button className="btn secondary" onClick={() => showSessions(u)}>Ver sesiones</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {selected && (
-        <div className="card">
-          <div className="row between">
-            <h3>Sesiones de {selected.name}</h3>
-            <button className="btn danger" onClick={() => revokeAll(selected)}>Revocar todas</button>
-          </div>
-          {sessions.length === 0 && <p className="muted">Sin sesiones activas.</p>}
-          {sessions.map((s) => (
-            <div className="row between" key={s.token}>
-              <span>{s.userAgent?.slice(0, 60) ?? "Dispositivo desconocido"} · {s.ipAddress ?? "IP s/d"} · vence {new Date(s.expiresAt).toLocaleString()}</span>
-              <button className="btn danger" onClick={() => revoke(s.token)}>Revocar</button>
-            </div>
-          ))}
+
+      {loading ? (
+        <TableSkeleton rows={4} />
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Nombre</th><th>Email</th><th>Rol</th><th style={{ textAlign: "right" }}>Sesiones</th></tr>
+            </thead>
+            <tbody>
+              {filteredUsers.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <strong>{u.name}</strong> {u.id === me?.id && <span className="badge neutral">Vos</span>}
+                  </td>
+                  <td className="muted">{u.email}</td>
+                  <td>
+                    <select
+                      style={{ width: "auto" }}
+                      value={u.role ?? "user"}
+                      disabled={u.id === me?.id}
+                      onChange={(e) => void setRole(u, e.target.value as "user" | "admin")}
+                    >
+                      <option value="user">user</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  </td>
+                  <td>
+                    <div className="row end">
+                      <button type="button" className="btn secondary sm" onClick={() => void showSessions(u)}>
+                        Ver sesiones
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filteredUsers.length === 0 && (
+                <tr><td colSpan={4} className="muted">Sin usuarios que coincidan.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
-    </>
+
+      {selected && (
+        <div className="card stack">
+          <div className="row between">
+            <div>
+              <h3 style={{ margin: 0 }}>Sesiones de {selected.name}</h3>
+              <span className="muted small">{selected.email}</span>
+            </div>
+            <div className="row">
+              {sessions.length > 0 && (
+                <button type="button" className="btn danger sm" onClick={() => setConfirmRevokeAll(true)}>
+                  Revocar todas
+                </button>
+              )}
+              <button type="button" className="btn ghost sm" onClick={() => setSelected(null)}>Cerrar</button>
+            </div>
+          </div>
+          {loadingSessions ? (
+            <TableSkeleton rows={2} />
+          ) : sessions.length === 0 ? (
+            <p className="muted small">Sin sesiones activas.</p>
+          ) : (
+            <div className="stack-sm">
+              {sessions.map((s) => (
+                <div className="row between card" style={{ padding: 12 }} key={s.token}>
+                  <span className="small">
+                    {s.userAgent?.slice(0, 70) ?? "Dispositivo desconocido"} · {s.ipAddress ?? "IP s/d"} · vence{" "}
+                    {new Date(s.expiresAt).toLocaleString()}
+                  </span>
+                  <button type="button" className="btn danger sm" onClick={() => void revoke(s.token)}>Revocar</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmModal
+        open={confirmRevokeAll}
+        title="Revocar todas las sesiones"
+        message={`¿Cerrar todas las sesiones activas de ${selected?.name}?`}
+        confirmLabel="Revocar todas"
+        busy={revokingAll}
+        onCancel={() => setConfirmRevokeAll(false)}
+        onConfirm={() => void revokeAll()}
+      />
+    </div>
   );
 }

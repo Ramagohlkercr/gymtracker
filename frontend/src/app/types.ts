@@ -45,6 +45,28 @@ export interface ListParams {
   limit?: number;
   search?: string;
   all?: boolean;
+  active?: boolean;
   muscleGroup?: string;
+  requiresEquipment?: boolean;
   level?: string;
+  featured?: boolean;
+}
+
+export interface HealthFeatures {
+  googleAuth: boolean;
+  uploads: boolean;
+  agent: boolean;
+}
+
+export interface HealthStatus {
+  status: string;
+  features: HealthFeatures;
+}
+
+export interface AdminStats {
+  exercisesTotal: number;
+  exercisesActive: number;
+  exercisesInactive: number;
+  routinesTotal: number;
+  routinesFeatured: number;
 }

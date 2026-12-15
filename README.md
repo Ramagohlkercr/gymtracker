@@ -99,9 +99,11 @@ Usuarios creados por el seed: `admin@gymtracker.test` (admin) y `user@gymtracker
 
 ## Despliegue
 
+El repositorio incluye un Blueprint en `render.yaml` para desplegar backend y frontend en Render, o podés configurarlos manualmente:
+
 1. **Base de datos**: crear un cluster en MongoDB Atlas y permitir el acceso desde las IP del proveedor (`0.0.0.0/0` en un TP).
-2. **Backend** (Render, Web Service): root `backend`, build `npm install && npm run build`, start `npm start`. Cargar todas las variables con `NODE_ENV=production`, `BACKEND_URL` y `FRONTEND_URL` con las URLs públicas.
-3. **Frontend** (Vercel o Render Static Site): root `frontend`, build `npm run build`, salida `dist`. Definir `VITE_API_URL` con la URL del backend. Ya incluye reglas para que las rutas del SPA funcionen al recargar (`vercel.json` y `public/_redirects`).
+2. **Backend** (Render, Web Service): root `backend`, build `npm install --include=dev && npm run build` (para incluir TypeScript aun con `NODE_ENV=production`), start `npm start`, health check `/api/health`. Cargar `NODE_ENV=production`, `MONGODB_URI`, `BETTER_AUTH_SECRET` y `FRONTEND_URL` (Render define `RENDER_EXTERNAL_URL` automáticamente como fallback de `BACKEND_URL`).
+3. **Frontend** (Render Static Site o Vercel): root `frontend`, build `npm install --include=dev && npm run build`, salida `dist`. Definir `VITE_API_URL` con la URL del backend. Ya incluye reglas para que las rutas del SPA funcionen al recargar (`render.yaml`, `vercel.json` y `public/_redirects`).
 4. **Google**: en Google Cloud Console agregar como URI de redirección autorizada `<BACKEND_URL>/api/auth/callback/google`.
 5. **Datos**: ejecutar `npm run seed` una vez apuntando a la base de producción (`MONGODB_URI` de producción) para cargar los datos de ejemplo y los usuarios de prueba.
 

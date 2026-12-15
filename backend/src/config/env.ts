@@ -17,7 +17,7 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_PUBLIC_URL: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
-  AGENT_MODEL: z.string().default("claude-sonnet-5-5"),
+  AGENT_MODEL: z.string().default("claude-sonnet-4-5-20250929"),
 });
 
 const parsed = schema.safeParse(process.env);

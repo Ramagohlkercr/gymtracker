@@ -20,7 +20,13 @@ export async function list(req: Request, res: Response) {
   if (typeof req.query.search === "string" && req.query.search) {
     filter.name = { $regex: escapeRegex(req.query.search), $options: "i" };
   }
-  if (typeof req.query.muscleGroup === "string" && req.query.muscleGroup) filter.muscleGroup = req.query.muscleGroup as ExerciseDoc["muscleGroup"];
+  if (typeof req.query.muscleGroup === "string" && req.query.muscleGroup) {
+    filter.muscleGroup = req.query.muscleGroup as ExerciseDoc["muscleGroup"];
+  }
+  if (req.query.requiresEquipment === "true") filter.requiresEquipment = true;
+  if (req.query.requiresEquipment === "false") filter.requiresEquipment = false;
+  if (req.query.active === "false" && req.user?.role === "admin") filter.active = false;
+  if (req.query.active === "true") filter.active = true;
   const [data, total] = await Promise.all([
     Exercise.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Exercise.countDocuments(filter),
@@ -43,6 +49,11 @@ export async function create(req: Request, res: Response) {
 export async function update(req: Request, res: Response) {
   const doc = await findOr404(String(req.params.id));
   const body = exerciseUpdateSchema.parse(req.body);
+  if (body.name && body.name !== doc.name) {
+    if (await Exercise.exists({ name: body.name, _id: { $ne: doc._id } })) {
+      throw new HttpError(400, "Ya existe un ejercicio con ese nombre");
+    }
+  }
   doc.set(body);
   await doc.save();
   res.json(doc);

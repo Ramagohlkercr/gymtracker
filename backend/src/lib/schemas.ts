@@ -8,7 +8,11 @@ export const exerciseSchema = z.object({
   muscleGroup: z.enum(MUSCLE_GROUPS, { error: "Grupo muscular inválido" }),
   difficulty: z.number({ error: "La dificultad debe ser un número" }).int().min(1, "Mínimo 1").max(5, "Máximo 5"),
   requiresEquipment: z.boolean().default(false),
-  imageUrl: z.string().trim().default(""),
+  imageUrl: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^https?:\/\/.+/.test(v), "La URL de imagen debe comenzar con http:// o https://")
+    .default(""),
   active: z.boolean().default(true),
 });
 export const exerciseUpdateSchema = exerciseSchema.partial();

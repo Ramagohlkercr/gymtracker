@@ -28,6 +28,7 @@ export async function list(req: Request, res: Response) {
     filter.name = { $regex: escapeRegex(req.query.search), $options: "i" };
   }
   if (typeof req.query.level === "string" && req.query.level) filter.level = req.query.level as RoutineDoc["level"];
+  if (req.query.featured === "true") filter.featured = true;
   const [data, total] = await Promise.all([
     Routine.find(filter).populate(populateExercises).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Routine.countDocuments(filter),

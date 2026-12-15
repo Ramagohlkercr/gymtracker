@@ -19,8 +19,12 @@ declare global {
 
 /** Carga la sesión (si existe) en req.user. No bloquea la petición. */
 export async function attachSession(req: Request, _res: Response, next: NextFunction) {
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-  if (session) req.user = session.user as SessionUser;
+  try {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (session) req.user = session.user as SessionUser;
+  } catch (err) {
+    console.error("Error al verificar sesión:", err);
+  }
   next();
 }
 

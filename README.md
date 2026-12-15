@@ -8,8 +8,8 @@ Trabajo Práctico Final — Metodologías y Desarrollos Web (UAI, 2026).
 
 | Integrante | Modelo a cargo |
 | --- | --- |
-| _Nombre y apellido_ | `Exercise` (ejercicios) |
-| _Nombre y apellido_ | `Routine` (rutinas) |
+| Ramiro Gohlke | `Exercise` (ejercicios) |
+| Martin Enrique Pairetti | `Routine` (rutinas) |
 
 ## Stack tecnológico
 
@@ -29,20 +29,22 @@ Trabajo Práctico Final — Metodologías y Desarrollos Web (UAI, 2026).
 ```
 frontend/ (React SPA)  ──HTTP + cookie de sesión──▶  backend/ (Express API REST)  ──▶  MongoDB Atlas
                                                          ├─ /api/auth/*       Better Auth
-                                                         ├─ /api/exercises    CRUD (baja lógica)
+                                                         ├─ /api/exercises    CRUD (baja lógica y física)
                                                          ├─ /api/routines     CRUD (baja física)
                                                          ├─ /api/uploads      imágenes → S3/R2
-                                                         ├─ /api/agent/chat   agente LLM
-                                                         └─ /api/docs         Swagger
+                                                         ├─ /api/agent/chat   agente LLM (tool use)
+                                                         ├─ /api/stats        métricas admin
+                                                         ├─ /api/health       estado y features activas
+                                                         └─ /api/docs         Swagger 2.0
 ```
 
 Flujo de un dato: formulario (React Hook Form + Zod) → RTK Query → ruta Express → middleware (`attachSession`, `requireAdmin`) → controlador (validación Zod) → modelo Mongoose → MongoDB.
 
-Roles: todo usuario registrado recibe `user`. Las operaciones de escritura exigen rol `admin` (401 sin sesión, 403 sin permisos).
+Roles: todo usuario registrado recibe `user`. Las operaciones de escritura exigen rol `admin` (401 sin sesión, 403 sin permisos). Si una sesión es revocada desde el panel de administración, el cliente detecta el `401` y sincroniza el cierre de sesión automáticamente.
 
 ## Funcionalidades opcionales implementadas
 
-Inicio de sesión con Google, paginación (`?page=&limit=`), panel de usuarios/roles/sesiones, agente LLM, API documentada con Swagger 2.0 e imágenes en almacenamiento externo.
+Inicio de sesión con Google, paginación (`?page=&limit=`), panel de usuarios/roles/sesiones, agente LLM (con búsqueda de ejercicios, rutinas y recomendación por duración/equipamiento), API documentada con Swagger 2.0 e imágenes en almacenamiento externo. Además incluye modo entrenamiento en vivo con cronómetro y checklist en el detalle de cada rutina.
 
 ## Requisitos previos
 
@@ -53,7 +55,7 @@ Inicio de sesión con Google, paginación (`?page=&limit=`), panel de usuarios/r
 ## Ejecución local
 
 ```bash
-git clone <url-del-repositorio>
+git clone https://github.com/Ramagohlkercr/gymtracker.git
 cd gymtracker
 
 # Backend
@@ -86,7 +88,7 @@ Usuarios creados por el seed: `admin@gymtracker.test` (admin) y `user@gymtracker
 | `BETTER_AUTH_SECRET` | Secreto aleatorio de 32+ caracteres |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciales OAuth de Google (opcional) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | Almacenamiento de imágenes (opcional) |
-| `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM (opcional) |
+| `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM (opcional; por defecto `claude-sonnet-4-5-20250929`) |
 | `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | Contraseñas de los usuarios del seed (opcional) |
 
 ### Frontend (`frontend/.env.example`)

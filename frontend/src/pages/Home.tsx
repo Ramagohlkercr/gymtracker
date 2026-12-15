@@ -1,56 +1,359 @@
-import { useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useGetExercisesQuery, useGetRoutinesQuery } from "../app/api";
+import { useDebouncedValue } from "../app/hooks";
+import { useAppSelector } from "../app/store";
+import { LEVELS, MUSCLE_GROUPS, type Exercise, type Routine } from "../app/types";
+import { DifficultyMeter } from "../components/DifficultyMeter";
 import { Pagination } from "../components/Pagination";
-import { LEVELS } from "../app/types";
+import { RoutineModal } from "../components/RoutineModal";
+import { CardGridSkeleton } from "../components/Skeletons";
+
+const LEVEL_BADGE: Record<Routine["level"], string> = {
+  principiante: "success",
+  intermedio: "warning",
+  avanzado: "danger",
+};
+
+const RoutineCard = memo(function RoutineCard({ routine, onSelect }: { routine: Routine; onSelect: (r: Routine) => void }) {
+  return (
+    <article
+      className="card interactive"
+      tabIndex={0}
+      onClick={() => onSelect(routine)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(routine);
+        }
+      }}
+    >
+      <div className="row between">
+        <span className={`badge ${LEVEL_BADGE[routine.level]}`}>{routine.level}</span>
+        <span className="muted small">{routine.durationMinutes} min</span>
+      </div>
+      <div className="row between">
+        <h3>{routine.name}</h3>
+        {routine.featured && <span className="badge solid">★ Destacada</span>}
+      </div>
+      <p className="muted small clamp-2">{routine.description || "Rutina de entrenamiento personalizada."}</p>
+      <div className="chip-list">
+        {routine.exercises.slice(0, 4).map((e) => (
+          <span className="chip" key={e._id}>{e.name}</span>
+        ))}
+        {routine.exercises.length > 4 && <span className="chip">+{routine.exercises.length - 4} más</span>}
+        {routine.exercises.length === 0 && <span className="muted small">Sin ejercicios asignados</span>}
+      </div>
+    </article>
+  );
+});
+
+const ExerciseCard = memo(function ExerciseCard({ exercise, onSelect }: { exercise: Exercise; onSelect: (e: Exercise) => void }) {
+  return (
+    <article
+      className="card interactive"
+      tabIndex={0}
+      onClick={() => onSelect(exercise)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(exercise);
+        }
+      }}
+    >
+      {exercise.imageUrl ? (
+        <img className="card-cover" src={exercise.imageUrl} alt={exercise.name} loading="lazy" decoding="async" />
+      ) : (
+        <div className="card-placeholder" aria-hidden="true">
+          <span>🏋️</span>
+          <span>{exercise.muscleGroup}</span>
+        </div>
+      )}
+      <div className="row between">
+        <span className="badge">{exercise.muscleGroup}</span>
+        <span className="badge neutral">{exercise.requiresEquipment ? "Con equipo" : "Sin equipo"}</span>
+      </div>
+      <h3>{exercise.name}</h3>
+      <p className="muted small clamp-2">{exercise.description || "Sin descripción adicional."}</p>
+      <DifficultyMeter value={exercise.difficulty} />
+    </article>
+  );
+});
 
 // Vista pública: datos reales obtenidos del backend.
 export default function Home() {
+  const user = useAppSelector((s) => s.auth.user);
+
   const [rPage, setRPage] = useState(1);
+  const [rLimit, setRLimit] = useState(4);
   const [level, setLevel] = useState("");
+  const [rSearch, setRSearch] = useState("");
+  const [onlyFeatured, setOnlyFeatured] = useState(false);
+
   const [ePage, setEPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const routines = useGetRoutinesQuery({ page: rPage, limit: 4, level });
-  const exercises = useGetExercisesQuery({ page: ePage, limit: 6, search });
+  const [eLimit, setELimit] = useState(6);
+  const [eSearch, setESearch] = useState("");
+  const [muscleGroup, setMuscleGroup] = useState("");
+  const [equipmentFilter, setEquipmentFilter] = useState<"" | "true" | "false">("");
+
+  const [selectedRoutine, setSelectedRoutine] = useState<Routine | null>(null);
+  const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
+
+  const debouncedRSearch = useDebouncedValue(rSearch.trim(), 280);
+  const debouncedESearch = useDebouncedValue(eSearch.trim(), 280);
+
+  const routines = useGetRoutinesQuery({
+    page: rPage,
+    limit: rLimit,
+    level: level || undefined,
+    search: debouncedRSearch || undefined,
+    featured: onlyFeatured ? true : undefined,
+  });
+
+  const exercises = useGetExercisesQuery({
+    page: ePage,
+    limit: eLimit,
+    search: debouncedESearch || undefined,
+    muscleGroup: muscleGroup || undefined,
+    requiresEquipment: equipmentFilter === "" ? undefined : equipmentFilter === "true",
+  });
+
+  useEffect(() => {
+    if (!selectedExercise) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedExercise(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedExercise]);
+
+  const resetRoutineFilters = () => {
+    setLevel("");
+    setRSearch("");
+    setOnlyFeatured(false);
+    setRPage(1);
+  };
+
+  const resetExerciseFilters = () => {
+    setESearch("");
+    setMuscleGroup("");
+    setEquipmentFilter("");
+    setEPage(1);
+  };
+
+  const hasRoutineFilters = Boolean(level || rSearch || onlyFeatured);
+  const hasExerciseFilters = Boolean(eSearch || muscleGroup || equipmentFilter);
 
   return (
     <>
-      <h1>Rutinas</h1>
-      <div className="row">
-        <select value={level} onChange={(e) => { setLevel(e.target.value); setRPage(1); }}>
-          <option value="">Todos los niveles</option>
-          {LEVELS.map((l) => <option key={l}>{l}</option>)}
-        </select>
-      </div>
-      {routines.isLoading && <p className="muted">Cargando…</p>}
-      {routines.isError && <p className="error">No se pudieron cargar las rutinas.</p>}
-      <div className="grid">
-        {routines.data?.data.map((r) => (
-          <article className="card" key={r._id}>
-            <h3>{r.name} {r.featured && <span className="badge">★ Destacada</span>}</h3>
-            <p className="muted">{r.level} · {r.durationMinutes} min</p>
-            <p>{r.description}</p>
-            <ul>{r.exercises.map((e) => <li key={e._id}>{e.name}</li>)}</ul>
-          </article>
-        ))}
-      </div>
-      {routines.data && <Pagination page={routines.data.page} pages={routines.data.pages} onChange={setRPage} />}
+      <section className="hero">
+        <div className="stack-sm">
+          <h1>Entrenamiento claro, medible y a tu ritmo</h1>
+          <p>
+            Explorá rutinas por nivel y ejercicios organizados por grupo muscular.
+            {user ? " Consultá al asistente con IA para armar tu sesión." : " Registrate gratis para usar el asistente con IA."}
+          </p>
+          <div className="row" style={{ marginTop: 6 }}>
+            <a href="#rutinas" className="btn">Ver rutinas</a>
+            {user ? (
+              <Link to="/assistant" className="btn secondary">Abrir Asistente IA</Link>
+            ) : (
+              <Link to="/register" className="btn secondary">Crear cuenta gratis</Link>
+            )}
+          </div>
+        </div>
+        <div className="hero-stats">
+          <div className="stat-box">
+            <div className="stat-value">{routines.data?.total ?? "—"}</div>
+            <div className="stat-label">Rutinas</div>
+          </div>
+          <div className="stat-box">
+            <div className="stat-value">{exercises.data?.total ?? "—"}</div>
+            <div className="stat-label">Ejercicios</div>
+          </div>
+        </div>
+      </section>
 
-      <h1>Ejercicios</h1>
-      <input placeholder="Buscar ejercicio…" value={search} onChange={(e) => { setSearch(e.target.value); setEPage(1); }} />
-      {exercises.isLoading && <p className="muted">Cargando…</p>}
-      {exercises.isError && <p className="error">No se pudieron cargar los ejercicios.</p>}
-      <div className="grid">
-        {exercises.data?.data.map((e) => (
-          <article className="card" key={e._id}>
-            {e.imageUrl && <img src={e.imageUrl} alt={e.name} />}
-            <h3>{e.name}</h3>
-            <p className="muted">{e.muscleGroup} · dificultad {e.difficulty}/5 · {e.requiresEquipment ? "con equipo" : "sin equipo"}</p>
-            <p>{e.description}</p>
-          </article>
-        ))}
-      </div>
-      {exercises.data?.total === 0 && <p className="muted">Sin resultados.</p>}
-      {exercises.data && <Pagination page={exercises.data.page} pages={exercises.data.pages} onChange={setEPage} />}
+      <section id="rutinas">
+        <div className="section-head">
+          <div>
+            <h2>Rutinas de entrenamiento</h2>
+            <p className="muted small">Hacé clic en cualquier rutina para ver sus ejercicios incluidos.</p>
+          </div>
+          {hasRoutineFilters && (
+            <button type="button" className="btn ghost sm" onClick={resetRoutineFilters}>Limpiar filtros</button>
+          )}
+        </div>
+
+        <div className="toolbar">
+          <input
+            className="search-input"
+            type="search"
+            placeholder="Buscar rutina…"
+            aria-label="Buscar rutina"
+            value={rSearch}
+            onChange={(e) => { setRSearch(e.target.value); setRPage(1); }}
+          />
+          <div className="pills" role="group" aria-label="Filtrar por nivel">
+            <button type="button" className={`pill ${level === "" ? "active" : ""}`} onClick={() => { setLevel(""); setRPage(1); }}>
+              Todos
+            </button>
+            {LEVELS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                className={`pill ${level === l ? "active" : ""}`}
+                onClick={() => { setLevel(l); setRPage(1); }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <label className="check small">
+            <input
+              type="checkbox"
+              checked={onlyFeatured}
+              onChange={(e) => { setOnlyFeatured(e.target.checked); setRPage(1); }}
+            />
+            Solo destacadas
+          </label>
+        </div>
+
+        {routines.isLoading && <CardGridSkeleton count={4} />}
+        {routines.isError && (
+          <div className="card empty-state">
+            <p className="error">No se pudieron cargar las rutinas (verificá que el backend esté activo).</p>
+            <button type="button" className="btn secondary sm" onClick={() => void routines.refetch()}>Reintentar</button>
+          </div>
+        )}
+        {!routines.isLoading && !routines.isError && routines.data?.total === 0 ? (
+          <div className="card empty-state">
+            <p className="muted">No encontramos rutinas con esos filtros.</p>
+            {hasRoutineFilters && <button type="button" className="btn secondary sm" onClick={resetRoutineFilters}>Mostrar todas</button>}
+          </div>
+        ) : (
+          <div className="grid">
+            {routines.data?.data.map((r) => (
+              <RoutineCard key={r._id} routine={r} onSelect={setSelectedRoutine} />
+            ))}
+          </div>
+        )}
+        {routines.data && (
+          <Pagination
+            page={routines.data.page}
+            pages={routines.data.pages}
+            total={routines.data.total}
+            limit={rLimit}
+            limitOptions={[2, 4, 8, 12]}
+            onChange={setRPage}
+            onLimitChange={(l) => { setRLimit(l); setRPage(1); }}
+          />
+        )}
+      </section>
+
+      <section id="ejercicios">
+        <div className="section-head">
+          <div>
+            <h2>Catálogo de ejercicios</h2>
+            <p className="muted small">Filtrá por nombre, grupo muscular o equipamiento.</p>
+          </div>
+          {hasExerciseFilters && (
+            <button type="button" className="btn ghost sm" onClick={resetExerciseFilters}>Limpiar filtros</button>
+          )}
+        </div>
+
+        <div className="toolbar">
+          <input
+            className="search-input"
+            type="search"
+            placeholder="Buscar ejercicio…"
+            aria-label="Buscar ejercicio"
+            value={eSearch}
+            onChange={(e) => { setESearch(e.target.value); setEPage(1); }}
+          />
+          <select
+            style={{ width: "auto", minWidth: 180 }}
+            aria-label="Filtrar por equipamiento"
+            value={equipmentFilter}
+            onChange={(e) => { setEquipmentFilter(e.target.value as "" | "true" | "false"); setEPage(1); }}
+          >
+            <option value="">Con y sin equipo</option>
+            <option value="false">Solo sin equipo</option>
+            <option value="true">Solo con equipo</option>
+          </select>
+        </div>
+
+        <div className="pills" style={{ marginBottom: 14 }} role="group" aria-label="Filtrar por grupo muscular">
+          <button type="button" className={`pill ${muscleGroup === "" ? "active" : ""}`} onClick={() => { setMuscleGroup(""); setEPage(1); }}>
+            Todos los grupos
+          </button>
+          {MUSCLE_GROUPS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`pill ${muscleGroup === m ? "active" : ""}`}
+              onClick={() => { setMuscleGroup(m); setEPage(1); }}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+
+        {exercises.isLoading && <CardGridSkeleton count={6} />}
+        {exercises.isError && (
+          <div className="card empty-state">
+            <p className="error">No se pudieron cargar los ejercicios (verificá que el backend esté activo).</p>
+            <button type="button" className="btn secondary sm" onClick={() => void exercises.refetch()}>Reintentar</button>
+          </div>
+        )}
+        {!exercises.isLoading && !exercises.isError && exercises.data?.total === 0 ? (
+          <div className="card empty-state">
+            <p className="muted">No hay ejercicios que coincidan con tu búsqueda.</p>
+            {hasExerciseFilters && <button type="button" className="btn secondary sm" onClick={resetExerciseFilters}>Ver todos los ejercicios</button>}
+          </div>
+        ) : (
+          <div className="grid">
+            {exercises.data?.data.map((e) => (
+              <ExerciseCard key={e._id} exercise={e} onSelect={setSelectedExercise} />
+            ))}
+          </div>
+        )}
+        {exercises.data && (
+          <Pagination
+            page={exercises.data.page}
+            pages={exercises.data.pages}
+            total={exercises.data.total}
+            limit={eLimit}
+            limitOptions={[3, 6, 12, 24]}
+            onChange={setEPage}
+            onLimitChange={(l) => { setELimit(l); setEPage(1); }}
+          />
+        )}
+      </section>
+
+      {selectedRoutine && (
+        <RoutineModal routine={selectedRoutine} onClose={() => setSelectedRoutine(null)} />
+      )}
+
+      {selectedExercise && (
+        <div className="overlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setSelectedExercise(null); }}>
+          <div className="modal stack">
+            {selectedExercise.imageUrl && (
+              <img className="card-cover" style={{ height: 220 }} src={selectedExercise.imageUrl} alt={selectedExercise.name} />
+            )}
+            <div className="row between">
+              <span className="badge">{selectedExercise.muscleGroup}</span>
+              <span className="badge neutral">{selectedExercise.requiresEquipment ? "Requiere equipo" : "Sin equipo"}</span>
+            </div>
+            <h3>{selectedExercise.name}</h3>
+            <p className="muted">{selectedExercise.description || "Sin descripción adicional."}</p>
+            <DifficultyMeter value={selectedExercise.difficulty} />
+            <div className="row end">
+              <button type="button" className="btn secondary" onClick={() => setSelectedExercise(null)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

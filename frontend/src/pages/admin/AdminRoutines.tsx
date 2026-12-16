@@ -8,7 +8,7 @@ import {
 } from "../../app/api";
 import { useDebouncedValue } from "../../app/hooks";
 import { useAppDispatch } from "../../app/store";
-import { LEVELS, type Routine } from "../../app/types";
+import { LEVELS, type Routine, type RoutineSort } from "../../app/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { Pagination } from "../../components/Pagination";
 import { TableSkeleton } from "../../components/Skeletons";
@@ -30,6 +30,8 @@ export default function AdminRoutines() {
   const [limit, setLimit] = useState(8);
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState("");
+  const [featuredFilter, setFeaturedFilter] = useState<"" | "true" | "false">("");
+  const [rSort, setRSort] = useState<RoutineSort>("recent");
   const [exerciseFilter, setExerciseFilter] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 280);
 
@@ -38,6 +40,8 @@ export default function AdminRoutines() {
     limit,
     search: debouncedSearch || undefined,
     level: level || undefined,
+    featured: featuredFilter === "" ? undefined : featuredFilter === "true",
+    sort: rSort !== "recent" ? rSort : undefined,
   });
   const allExercises = useGetExercisesQuery({ limit: 50 });
 
@@ -51,12 +55,18 @@ export default function AdminRoutines() {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
-  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<Form>({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors, isSubmitting } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: empty,
   });
 
   const selectedIds = watch("exercises");
+
+  const selectedEquipmentCount = useMemo(() => {
+    const list = allExercises.data?.data ?? [];
+    const selectedSet = new Set(selectedIds);
+    return list.filter((e) => selectedSet.has(e._id) && e.requiresEquipment).length;
+  }, [allExercises.data?.data, selectedIds]);
 
   const filteredExercises = useMemo(() => {
     const list = allExercises.data?.data ?? [];
@@ -141,6 +151,27 @@ export default function AdminRoutines() {
           <option value="">Todos los niveles</option>
           {LEVELS.map((l) => <option key={l}>{l}</option>)}
         </select>
+        <select
+          style={{ width: "auto" }}
+          aria-label="Filtrar por destacadas"
+          value={featuredFilter}
+          onChange={(e) => { setFeaturedFilter(e.target.value as "" | "true" | "false"); setPage(1); }}
+        >
+          <option value="">Todas</option>
+          <option value="true">Solo destacadas</option>
+          <option value="false">No destacadas</option>
+        </select>
+        <select
+          style={{ width: "auto" }}
+          aria-label="Ordenar rutinas"
+          value={rSort}
+          onChange={(e) => { setRSort(e.target.value as RoutineSort); setPage(1); }}
+        >
+          <option value="recent">Más recientes</option>
+          <option value="duration_asc">Menor duración</option>
+          <option value="duration_desc">Mayor duración</option>
+          <option value="name">Nombre A-Z</option>
+        </select>
       </div>
 
       {error && !editing && <p className="error">{error}</p>}
@@ -214,7 +245,16 @@ export default function AdminRoutines() {
             <label className="check"><input type="checkbox" {...register("featured")} /> Destacada en portada</label>
 
             <fieldset className="stack-sm">
-              <legend>Ejercicios ({selectedIds.length} seleccionados)</legend>
+              <div className="row between" style={{ alignItems: "center" }}>
+                <legend style={{ margin: 0 }}>
+                  Ejercicios ({selectedIds.length} seleccionados{selectedIds.length > 0 ? `, ${selectedEquipmentCount} con equipo` : ""})
+                </legend>
+                {selectedIds.length > 0 && (
+                  <button type="button" className="btn ghost sm" onClick={() => setValue("exercises", [])}>
+                    Limpiar selección
+                  </button>
+                )}
+              </div>
               <input
                 type="search"
                 placeholder="Filtrar ejercicios disponibles…"
@@ -246,7 +286,7 @@ export default function AdminRoutines() {
         message={`¿Eliminar definitivamente "${toDelete?.name}"? Esta acción no se puede deshacer.`}
         confirmLabel="Eliminar"
         busy={deleting}
-        onCancel={() => setToDelete(null)}
+        onCancel={() => { setError(""); setToDelete(null); }}
         onConfirm={() => void confirmDelete()}
       />
     </div>

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useGetExercisesQuery, useGetRoutinesQuery } from "../app/api";
 import { useDebouncedValue } from "../app/hooks";
 import { useAppSelector } from "../app/store";
-import { LEVELS, MUSCLE_GROUPS, type Exercise, type Routine } from "../app/types";
+import { LEVELS, MUSCLE_GROUPS, type Exercise, type Routine, type RoutineSort } from "../app/types";
 import { DifficultyMeter } from "../components/DifficultyMeter";
 import { Pagination } from "../components/Pagination";
 import { RoutineModal } from "../components/RoutineModal";
@@ -16,6 +16,9 @@ const LEVEL_BADGE: Record<Routine["level"], string> = {
 };
 
 const RoutineCard = memo(function RoutineCard({ routine, onSelect }: { routine: Routine; onSelect: (r: Routine) => void }) {
+  const hasExercises = routine.exercises.length > 0;
+  const needsEquipment = routine.exercises.some((e) => e.requiresEquipment);
+
   return (
     <article
       className="card interactive"
@@ -30,7 +33,12 @@ const RoutineCard = memo(function RoutineCard({ routine, onSelect }: { routine: 
     >
       <div className="row between">
         <span className={`badge ${LEVEL_BADGE[routine.level]}`}>{routine.level}</span>
-        <span className="muted small">{routine.durationMinutes} min</span>
+        <div className="row" style={{ gap: 6 }}>
+          {hasExercises && (
+            <span className="badge neutral">{needsEquipment ? "Con equipo" : "Sin equipo"}</span>
+          )}
+          <span className="muted small">{routine.durationMinutes} min</span>
+        </div>
       </div>
       <div className="row between">
         <h3>{routine.name}</h3>
@@ -89,6 +97,8 @@ export default function Home() {
   const [level, setLevel] = useState("");
   const [rSearch, setRSearch] = useState("");
   const [onlyFeatured, setOnlyFeatured] = useState(false);
+  const [maxDuration, setMaxDuration] = useState("");
+  const [rSort, setRSort] = useState<RoutineSort>("recent");
 
   const [ePage, setEPage] = useState(1);
   const [eLimit, setELimit] = useState(6);
@@ -108,6 +118,8 @@ export default function Home() {
     level: level || undefined,
     search: debouncedRSearch || undefined,
     featured: onlyFeatured ? true : undefined,
+    maxDuration: maxDuration ? Number(maxDuration) : undefined,
+    sort: rSort !== "recent" ? rSort : undefined,
   });
 
   const exercises = useGetExercisesQuery({
@@ -131,6 +143,8 @@ export default function Home() {
     setLevel("");
     setRSearch("");
     setOnlyFeatured(false);
+    setMaxDuration("");
+    setRSort("recent");
     setRPage(1);
   };
 
@@ -141,7 +155,7 @@ export default function Home() {
     setEPage(1);
   };
 
-  const hasRoutineFilters = Boolean(level || rSearch || onlyFeatured);
+  const hasRoutineFilters = Boolean(level || rSearch || onlyFeatured || maxDuration || rSort !== "recent");
   const hasExerciseFilters = Boolean(eSearch || muscleGroup || equipmentFilter);
 
   return (
@@ -209,6 +223,28 @@ export default function Home() {
               </button>
             ))}
           </div>
+          <select
+            style={{ width: "auto" }}
+            aria-label="Filtrar por duración máxima"
+            value={maxDuration}
+            onChange={(e) => { setMaxDuration(e.target.value); setRPage(1); }}
+          >
+            <option value="">Cualquier duración</option>
+            <option value="30">Hasta 30 min</option>
+            <option value="45">Hasta 45 min</option>
+            <option value="60">Hasta 60 min</option>
+          </select>
+          <select
+            style={{ width: "auto" }}
+            aria-label="Ordenar rutinas"
+            value={rSort}
+            onChange={(e) => { setRSort(e.target.value as RoutineSort); setRPage(1); }}
+          >
+            <option value="recent">Más recientes</option>
+            <option value="duration_asc">Menor duración</option>
+            <option value="duration_desc">Mayor duración</option>
+            <option value="name">Nombre A-Z</option>
+          </select>
           <label className="check small">
             <input
               type="checkbox"

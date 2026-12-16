@@ -11,17 +11,17 @@ interface Msg {
 }
 
 const SUGGESTIONS = [
-  "¿Qué ejercicios de pecho sin equipo hay?",
-  "¿Cuáles son las rutinas destacadas?",
-  "Recomendame una rutina de 35 min o menos sin equipo",
-  "Recomendame una rutina principiante de menos de 45 minutos",
-  "Listame ejercicios de dificultad 4 o más",
+  "Tengo 35 min y entreno sin pesas, ¿qué me recomendás?",
+  "Quiero trabajar pecho sin usar máquinas ni banco",
+  "Mostrame las rutinas destacadas para arrancar la semana",
+  "Armame algo para principiantes de menos de 45 minutos",
+  "¿Qué ejercicios exigentes (dificultad 4 o 5) hay?",
 ];
 
 const TOOL_LABELS: Record<string, string> = {
-  search_exercises: "Catálogo de ejercicios",
-  search_routines: "Catálogo de rutinas",
-  recommend_routine: "Recomendador de rutinas",
+  search_exercises: "Ejercicios del catálogo",
+  search_routines: "Rutinas publicadas",
+  recommend_routine: "Filtro por tiempo y equipo",
 };
 
 // Interfaz conversacional: el backend usa un agente LLM con herramientas que consultan la base.
@@ -75,14 +75,14 @@ export default function Assistant() {
     <div className="stack">
       <div className="row between">
         <div>
-          <h1 style={{ margin: "0 0 4px" }}>Asistente de entrenamiento</h1>
+          <h1 style={{ margin: "0 0 4px" }}>Coach GymTracker</h1>
           <p className="muted small">
-            Explicaciones detalladas basadas en tiempo real sobre las rutinas y ejercicios del catálogo.
+            Decile cuánto tiempo tenés, qué grupo muscular querés trabajar o con qué equipo contás.
           </p>
         </div>
         {messages.length > 0 && (
           <button type="button" className="btn secondary sm" onClick={() => { setMessages([]); setError(""); }}>
-            Limpiar chat
+            Nueva consulta
           </button>
         )}
       </div>
@@ -97,10 +97,10 @@ export default function Assistant() {
         <div className="chat">
           {messages.length === 0 && (
             <div className="empty-state">
-              <span className="assistant-avatar lg" aria-hidden="true">IA</span>
-              <h3 style={{ margin: "4px 0 0" }}>¿Qué entrenamos hoy?</h3>
-              <p className="muted small" style={{ maxWidth: "50ch" }}>
-                Consultame por grupos musculares, dificultad, rutinas sin equipamiento o planes por tiempo disponible.
+              <span className="assistant-avatar lg" aria-hidden="true">GT</span>
+              <h3 style={{ margin: "4px 0 0" }}>¿Qué querés entrenar hoy?</h3>
+              <p className="muted small" style={{ maxWidth: "52ch" }}>
+                El coach consulta directamente tus rutinas y ejercicios activos para darte una guía paso a paso.
               </p>
               <div className="pills" style={{ justifyContent: "center", marginTop: 4 }}>
                 {SUGGESTIONS.map((s) => (
@@ -116,8 +116,8 @@ export default function Assistant() {
             <div key={i} className={`bubble ${m.role}`}>
               <div className="bubble-head">
                 <span className="row" style={{ gap: 8 }}>
-                  {m.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">IA</span>}
-                  <strong className="small">{m.role === "assistant" ? "Asistente GymTracker" : "Vos"}</strong>
+                  {m.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">GT</span>}
+                  <strong className="small">{m.role === "assistant" ? "Coach GymTracker" : "Vos"}</strong>
                 </span>
                 {m.role === "assistant" && (
                   <button
@@ -134,7 +134,7 @@ export default function Assistant() {
 
               {m.toolsUsed && m.toolsUsed.length > 0 && (
                 <div className="tool-chips">
-                  <span className="muted small">Datos consultados:</span>
+                  <span className="muted small">Fuentes consultadas:</span>
                   {m.toolsUsed.map((t) => (
                     <span key={t} className="tool-pill" title={t}>
                       {TOOL_LABELS[t] ?? t}
@@ -149,15 +149,15 @@ export default function Assistant() {
             <div className="bubble assistant">
               <div className="bubble-head">
                 <span className="row" style={{ gap: 8 }}>
-                  <span className="assistant-avatar" aria-hidden="true">IA</span>
-                  <strong className="small">Asistente GymTracker</strong>
+                  <span className="assistant-avatar" aria-hidden="true">GT</span>
+                  <strong className="small">Coach GymTracker</strong>
                 </span>
               </div>
               <div className="row muted small" style={{ gap: 10 }}>
                 <span className="typing-dots" aria-hidden="true">
                   <span /><span /><span />
                 </span>
-                <span>Consultando catálogo y armando respuesta…</span>
+                <span>Revisando rutinas y ejercicios…</span>
               </div>
             </div>
           )}
@@ -171,7 +171,7 @@ export default function Assistant() {
             style={{ flex: 1 }}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Escribí tu consulta sobre rutinas, músculos o tiempo disponible…"
+            placeholder="Ej: Tengo 30 min para tren superior sin mancuernas…"
             disabled={isLoading}
           />
           <button className="btn" disabled={isLoading || !input.trim()}>Enviar</button>

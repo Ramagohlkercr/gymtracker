@@ -17,6 +17,7 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<U[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"" | "admin" | "user">("");
   const [selected, setSelected] = useState<U | null>(null);
   const [sessions, setSessions] = useState<S[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -40,11 +41,20 @@ export default function AdminUsers() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const roleCounts = useMemo(() => {
+    const admins = users.filter((u) => (u.role ?? "user") === "admin").length;
+    return { admins, regular: users.length - admins };
+  }, [users]);
+
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
-  }, [users, search]);
+    return users.filter((u) => {
+      const role = (u.role ?? "user") as "admin" | "user";
+      if (roleFilter && role !== roleFilter) return false;
+      if (!q) return true;
+      return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    });
+  }, [users, search, roleFilter]);
 
   const setRole = async (u: U, role: "user" | "admin") => {
     setError("");
@@ -106,7 +116,17 @@ export default function AdminUsers() {
   return (
     <div className="stack">
       <div className="row between">
-        <h2 style={{ margin: 0 }}>Usuarios y sesiones ({users.length})</h2>
+        <div className="row" style={{ gap: 8, alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>Usuarios y sesiones ({users.length})</h2>
+          {!loading && (
+            <span className="muted small">
+              {roleCounts.admins} admin · {roleCounts.regular} user
+            </span>
+          )}
+        </div>
+        <button type="button" className="btn secondary sm" disabled={loading} onClick={() => void load()}>
+          Actualizar
+        </button>
       </div>
 
       <div className="toolbar">
@@ -117,6 +137,16 @@ export default function AdminUsers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <select
+          style={{ width: "auto" }}
+          aria-label="Filtrar por rol"
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value as "" | "admin" | "user")}
+        >
+          <option value="">Todos los roles</option>
+          <option value="admin">Solo admin</option>
+          <option value="user">Solo user</option>
+        </select>
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -168,10 +198,20 @@ export default function AdminUsers() {
         <div className="card stack">
           <div className="row between">
             <div>
-              <h3 style={{ margin: 0 }}>Sesiones de {selected.name}</h3>
+              <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                <h3 style={{ margin: 0 }}>Sesiones de {selected.name}</h3>
+                {!loadingSessions && (
+                  <span className={`badge ${sessions.length > 0 ? "success" : "neutral"}`}>
+                    {sessions.length} {sessions.length === 1 ? "activa" : "activas"}
+                  </span>
+                )}
+              </div>
               <span className="muted small">{selected.email}</span>
             </div>
             <div className="row">
+              <button type="button" className="btn secondary sm" disabled={loadingSessions} onClick={() => void showSessions(selected)}>
+                Actualizar
+              </button>
               {sessions.length > 0 && (
                 <button type="button" className="btn danger sm" onClick={() => setConfirmRevokeAll(true)}>
                   Revocar todas

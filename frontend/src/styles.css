@@ -516,7 +516,8 @@ tr.inactive { opacity: 0.58; }
   letter-spacing: -0.01em;
 }
 .chat-prose h4 { color: var(--accent-hover); font-size: 1.05rem; }
-.chat-prose ul, .chat-prose ol { margin: 2px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+.chat-prose ul, .chat-prose ol { margin: 2px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.chat-prose li.sub-li { margin-left: 16px; list-style-type: circle; color: var(--muted); }
 .chat-prose li strong { color: #fff; }
 .chat-prose code {
   background: rgba(255, 255, 255, 0.08);

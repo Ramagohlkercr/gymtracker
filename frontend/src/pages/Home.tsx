@@ -162,15 +162,17 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="stack-sm">
-          <h1>Entrenamiento claro, medible y a tu ritmo</h1>
+          <h1>Armá tu sesión con criterio, sin improvisar</h1>
           <p>
-            Explorá rutinas por nivel y ejercicios organizados por grupo muscular.
-            {user ? " Consultá al asistente con IA para armar tu sesión." : " Registrate gratis para usar el asistente con IA."}
+            Elegí rutinas por nivel y duración, activá el cronómetro en vivo mientras entrenás
+            {user
+              ? " o pedile al Coach qué te conviene según tu tiempo y equipo."
+              : " o creá tu cuenta gratis para consultar al Coach según tu tiempo y equipo."}
           </p>
           <div className="row" style={{ marginTop: 6 }}>
-            <a href="#rutinas" className="btn">Ver rutinas</a>
+            <a href="#rutinas" className="btn">Explorar rutinas</a>
             {user ? (
-              <Link to="/assistant" className="btn secondary">Abrir Asistente IA</Link>
+              <Link to="/assistant" className="btn secondary">Hablar con el Coach</Link>
             ) : (
               <Link to="/register" className="btn secondary">Crear cuenta gratis</Link>
             )}
@@ -191,8 +193,8 @@ export default function Home() {
       <section id="rutinas">
         <div className="section-head">
           <div>
-            <h2>Rutinas de entrenamiento</h2>
-            <p className="muted small">Hacé clic en cualquier rutina para ver sus ejercicios incluidos.</p>
+            <h2>Rutinas listas para entrenar</h2>
+            <p className="muted small">Abrí cualquier rutina para iniciar el cronómetro e ir marcando cada ejercicio.</p>
           </div>
           {hasRoutineFilters && (
             <button type="button" className="btn ghost sm" onClick={resetRoutineFilters}>Limpiar filtros</button>
@@ -290,8 +292,8 @@ export default function Home() {
       <section id="ejercicios">
         <div className="section-head">
           <div>
-            <h2>Catálogo de ejercicios</h2>
-            <p className="muted small">Filtrá por nombre, grupo muscular o equipamiento.</p>
+            <h2>Biblioteca de ejercicios</h2>
+            <p className="muted small">Filtrá por músculo, dificultad o si entrenás en casa o en el gimnasio.</p>
           </div>
           {hasExerciseFilters && (
             <button type="button" className="btn ghost sm" onClick={resetExerciseFilters}>Limpiar filtros</button>

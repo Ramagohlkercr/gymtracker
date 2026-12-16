@@ -1,17 +1,24 @@
 import { Fragment, type ReactNode } from "react";
 
-/** Convierte **negrita**, *cursiva* y `código` en nodos React seguros sin innerHTML. */
+/** Convierte **negrita**, *cursiva* y `código` en nodos React seguros sin dejar asteriscos sueltos. */
 function renderInline(text: string): ReactNode[] {
-  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  const tokenRe = /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g;
   const nodes: ReactNode[] = [];
   let last = 0;
   let key = 0;
 
+  const pushPlain = (segment: string) => {
+    const cleaned = segment.replace(/\*+/g, "");
+    if (cleaned) nodes.push(cleaned);
+  };
+
   for (const match of text.matchAll(tokenRe)) {
     const idx = match.index ?? 0;
-    if (idx > last) nodes.push(text.slice(last, idx));
+    if (idx > last) pushPlain(text.slice(last, idx));
     const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
+    if (token.startsWith("***") && token.endsWith("***")) {
+      nodes.push(<strong key={key++}><em>{token.slice(3, -3)}</em></strong>);
+    } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(<code key={key++}>{token.slice(1, -1)}</code>);
@@ -20,11 +27,17 @@ function renderInline(text: string): ReactNode[] {
     }
     last = idx + token.length;
   }
-  if (last < text.length) nodes.push(text.slice(last));
+  if (last < text.length) pushPlain(text.slice(last));
   return nodes;
 }
 
-/** Renderiza Markdown básico (encabezados, listas, párrafos y formato inline). */
+const isBullet = (line: string) => /^\s*[-*•]\s+/.test(line);
+const isOrdered = (line: string) => /^\s*\d+\.\s+/.test(line);
+const stripBullet = (line: string) => line.replace(/^\s*[-*•]\s+/, "");
+const stripOrdered = (line: string) => line.replace(/^\s*\d+\.\s+/, "");
+const indentOf = (line: string) => line.match(/^(\s*)/)?.[1].length ?? 0;
+
+/** Renderiza Markdown básico (encabezados, listas anidadas, párrafos y formato inline) sin asteriscos sueltos. */
 export function ChatMarkdown({ content }: { content: string }) {
   const normalized = content
     .replace(/\r\n/g, "\n")
@@ -53,28 +66,43 @@ export function ChatMarkdown({ content }: { content: string }) {
     if (heading) {
       const level = heading[1].length;
       const body = renderInline(heading[2]);
-      blocks.push(
-        level <= 2 ? <h4 key={key++}>{body}</h4> : <h5 key={key++}>{body}</h5>,
-      );
+      blocks.push(level <= 2 ? <h4 key={key++}>{body}</h4> : <h5 key={key++}>{body}</h5>);
       i++;
       continue;
     }
 
-    if (/^[-*•]\s+/.test(trimmed)) {
+    if (isBullet(line)) {
+      const baseIndent = indentOf(line);
       const items: ReactNode[] = [];
-      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
-        items.push(<li key={items.length}>{renderInline(lines[i].trim().replace(/^[-*•]\s+/, ""))}</li>);
+      while (i < lines.length && isBullet(lines[i])) {
+        const sub = indentOf(lines[i]) > baseIndent;
+        items.push(
+          <li key={items.length} className={sub ? "sub-li" : undefined}>
+            {renderInline(stripBullet(lines[i]))}
+          </li>,
+        );
         i++;
       }
       blocks.push(<ul key={key++}>{items}</ul>);
       continue;
     }
 
-    if (/^\d+\.\s+/.test(trimmed)) {
+    if (isOrdered(line)) {
       const items: ReactNode[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(<li key={items.length}>{renderInline(lines[i].trim().replace(/^\d+\.\s+/, ""))}</li>);
+      while (i < lines.length && isOrdered(lines[i])) {
+        const itemText = stripOrdered(lines[i]);
         i++;
+        const subItems: ReactNode[] = [];
+        while (i < lines.length && isBullet(lines[i])) {
+          subItems.push(<li key={subItems.length}>{renderInline(stripBullet(lines[i]))}</li>);
+          i++;
+        }
+        items.push(
+          <li key={items.length}>
+            {renderInline(itemText)}
+            {subItems.length > 0 && <ul>{subItems}</ul>}
+          </li>,
+        );
       }
       blocks.push(<ol key={key++}>{items}</ol>);
       continue;
@@ -85,8 +113,8 @@ export function ChatMarkdown({ content }: { content: string }) {
       i < lines.length &&
       lines[i].trim() !== "" &&
       !/^(#{1,4})\s+/.test(lines[i].trim()) &&
-      !/^[-*•]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim()) &&
+      !isBullet(lines[i]) &&
+      !isOrdered(lines[i]) &&
       !/^---+$/.test(lines[i].trim())
     ) {
       paraLines.push(lines[i].trim());

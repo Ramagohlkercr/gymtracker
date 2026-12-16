@@ -54,6 +54,13 @@ export function RoutineModal({ routine, onClose }: { routine: Routine; onClose: 
 
   const totalEx = routine.exercises.length;
   const progressPct = totalEx > 0 ? Math.round((completed.length / totalEx) * 100) : 0;
+  const allDone = totalEx > 0 && completed.length === totalEx;
+  const needsEquipment = routine.exercises.some((ex) => ex.requiresEquipment);
+  const elapsedSeconds = Math.max(0, initialSeconds - secondsLeft);
+
+  const toggleAllExercises = () => {
+    setCompleted(allDone ? [] : routine.exercises.map((ex) => ex._id));
+  };
 
   return (
     <div
@@ -66,7 +73,12 @@ export function RoutineModal({ routine, onClose }: { routine: Routine; onClose: 
     >
       <div className="modal stack">
         <div className="row between">
-          <span className={`badge ${LEVEL_BADGE[routine.level]}`}>{routine.level}</span>
+          <div className="row" style={{ gap: 6 }}>
+            <span className={`badge ${LEVEL_BADGE[routine.level]}`}>{routine.level}</span>
+            {totalEx > 0 && (
+              <span className="badge neutral">{needsEquipment ? "Con equipo" : "Sin equipo"}</span>
+            )}
+          </div>
           <span className="muted small">{routine.durationMinutes} minutos</span>
         </div>
 
@@ -108,8 +120,11 @@ export function RoutineModal({ routine, onClose }: { routine: Routine; onClose: 
                 <div className="progress-fill" style={{ width: `${progressPct}%` }} />
               </div>
               {progressPct === 100 && (
-                <div className="badge success" style={{ alignSelf: "flex-start" }}>
-                  ¡Rutina completada!
+                <div className="row between" style={{ alignItems: "center" }}>
+                  <div className="badge success">¡Rutina completada!</div>
+                  {elapsedSeconds > 0 && (
+                    <span className="muted small">Tiempo empleado: {formatTime(elapsedSeconds)}</span>
+                  )}
                 </div>
               )}
             </div>
@@ -117,7 +132,14 @@ export function RoutineModal({ routine, onClose }: { routine: Routine; onClose: 
         </div>
 
         <div>
-          <h4 style={{ margin: "0 0 8px" }}>Ejercicios incluidos ({totalEx})</h4>
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <h4 style={{ margin: 0 }}>Ejercicios incluidos ({totalEx})</h4>
+            {totalEx > 0 && (
+              <button type="button" className="btn ghost sm" onClick={toggleAllExercises}>
+                {allDone ? "Desmarcar todos" : "Marcar todos"}
+              </button>
+            )}
+          </div>
           {totalEx === 0 ? (
             <p className="muted small">Esta rutina todavía no tiene ejercicios asignados.</p>
           ) : (
@@ -142,6 +164,9 @@ export function RoutineModal({ routine, onClose }: { routine: Routine; onClose: 
                       </span>
                       <span className="badge">{ex.muscleGroup}</span>
                     </div>
+                    {ex.description && (
+                      <p className="muted small" style={{ margin: "6px 0 0" }}>{ex.description}</p>
+                    )}
                     <div className="row between" style={{ marginTop: 6 }}>
                       <DifficultyMeter value={ex.difficulty} />
                       <span className="muted small">{ex.requiresEquipment ? "Con equipo" : "Sin equipo"}</span>

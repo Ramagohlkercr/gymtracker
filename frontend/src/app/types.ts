@@ -33,6 +33,8 @@ export interface RoutineInput {
   exercises: string[];
 }
 
+export type RoutineSort = "recent" | "duration_asc" | "duration_desc" | "name";
+
 export interface Page<T> {
   data: T[];
   total: number;
@@ -50,6 +52,9 @@ export interface ListParams {
   requiresEquipment?: boolean;
   level?: string;
   featured?: boolean;
+  minDuration?: number;
+  maxDuration?: number;
+  sort?: RoutineSort;
 }
 
 export interface HealthFeatures {

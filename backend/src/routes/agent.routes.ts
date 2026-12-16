@@ -10,8 +10,14 @@ import { escapeRegex } from "../lib/schemas.js";
 
 export const agentRouter = Router();
 
-const SYSTEM_PROMPT =
-  "Sos el asistente de GymTracker. Respondé en español, de forma breve y clara. Para responder usá SIEMPRE las herramientas y basate solo en los datos reales de la aplicación; si no hay datos, decilo.";
+const SYSTEM_PROMPT = [
+  "Sos el asistente experto en entrenamiento de GymTracker. Respondé siempre en español, de forma detallada, estructurada y fácil de leer.",
+  "Usá SIEMPRE las herramientas disponibles y basate únicamente en los datos reales de la base de datos (si no encontrás resultados para lo pedido, indicalo con claridad y sugerí alternativas del catálogo).",
+  "Organizá tus respuestas usando Markdown limpio:",
+  "- Encabezados breves con `###` para separar secciones (por ejemplo Rutina recomendada, Ejercicios incluidos, Recomendaciones prácticas).",
+  "- Viñetas (`-`) o listas numeradas (`1.`) con **negritas** para destacar nombres, nivel, duración (min), grupo muscular, dificultad (X/5) y si requiere equipo o no.",
+  "- Explicá la descripción de cada ejercicio o rutina y agregá una breve recomendación práctica de cómo encarar la sesión (entrada en calor, orden o descanso) sin inventar ejercicios fuera del catálogo.",
+].join("\n");
 
 const bodySchema = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(2000) })).min(1).max(30),
@@ -74,7 +80,7 @@ async function runTool(name: string, input: Record<string, unknown>) {
     return Routine.find(filter)
       .sort({ featured: -1, createdAt: -1 })
       .limit(10)
-      .populate({ path: "exercises", match: { active: true }, select: "name muscleGroup requiresEquipment" })
+      .populate({ path: "exercises", match: { active: true }, select: "name muscleGroup difficulty requiresEquipment description" })
       .lean();
   }
   if (name === "recommend_routine") {
@@ -86,10 +92,10 @@ async function runTool(name: string, input: Record<string, unknown>) {
     const list = await Routine.find(filter)
       .sort({ featured: -1, durationMinutes: 1 })
       .limit(input.withoutEquipment === true ? 25 : 10)
-      .populate<{ exercises: { name: string; muscleGroup: string; requiresEquipment: boolean }[] }>({
+      .populate<{ exercises: { name: string; muscleGroup: string; difficulty: number; requiresEquipment: boolean; description: string }[] }>({
         path: "exercises",
         match: { active: true },
-        select: "name muscleGroup requiresEquipment",
+        select: "name muscleGroup difficulty requiresEquipment description",
       })
       .lean();
     if (input.withoutEquipment === true) {
@@ -130,6 +136,7 @@ async function runWithGemini(messages: { role: "user" | "assistant"; content: st
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         tools: [{ functionDeclarations: declarations }],
+        generationConfig: { maxOutputTokens: 1600, temperature: 0.4 },
         contents,
       }),
     });
@@ -169,7 +176,7 @@ async function runWithAnthropic(messages: { role: "user" | "assistant"; content:
     try {
       response = await client.messages.create({
         model: env.AGENT_MODEL,
-        max_tokens: 1024,
+        max_tokens: 1600,
         system: SYSTEM_PROMPT,
         tools,
         messages: convo,

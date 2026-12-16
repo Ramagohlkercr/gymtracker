@@ -130,19 +130,24 @@ async function runWithGemini(messages: { role: "user" | "assistant"; content: st
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`;
 
   for (let i = 0; i < 5; i++) {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY! },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        tools: [{ functionDeclarations: declarations }],
-        generationConfig: { maxOutputTokens: 1600, temperature: 0.4 },
-        contents,
-      }),
-    });
-    if (!resp.ok) {
-      const errBody = await resp.text().catch(() => "");
-      console.error("Error de Gemini API:", resp.status, errBody);
+    let resp: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY! },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          tools: [{ functionDeclarations: declarations }],
+          generationConfig: { maxOutputTokens: 1600, temperature: 0.4 },
+          contents,
+        }),
+      });
+      if (resp.ok || (resp.status !== 429 && resp.status < 500)) break;
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    if (!resp || !resp.ok) {
+      const errBody = await resp?.text().catch(() => "") ?? "";
+      console.error("Error de Gemini API:", resp?.status, errBody);
       throw new HttpError(502, "No se pudo consultar al modelo de IA en este momento");
     }
     const data = (await resp.json()) as { candidates?: { content?: GeminiContent }[] };

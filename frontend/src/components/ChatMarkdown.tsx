@@ -26,7 +26,10 @@ function renderInline(text: string): ReactNode[] {
 
 /** Renderiza Markdown básico (encabezados, listas, párrafos y formato inline). */
 export function ChatMarkdown({ content }: { content: string }) {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  const normalized = content
+    .replace(/\r\n/g, "\n")
+    .replace(/\*\*\s*\n+\s*([^\n*]+)\*\*/g, "**$1**");
+  const lines = normalized.split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   let key = 0;

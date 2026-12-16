@@ -1,14 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authErrorMessage, useGetHealthQuery } from "../app/api";
 import { authClient } from "../app/authClient";
 import { useAppDispatch } from "../app/store";
 import { GoogleButton } from "../components/GoogleButton";
 import { fetchSession } from "../features/authSlice";
 import { pushToast } from "../features/toastSlice";
+
+const OAUTH_ERRORS: Record<string, string> = {
+  access_denied: "Cancelaste el inicio de sesión con Google.",
+  unable_to_link_account: "No se pudo vincular tu cuenta de Google.",
+  oauth_error: "Ocurrió un error al autenticar con Google. Intentá nuevamente.",
+};
 
 const schema = z.object({
   email: z.string().trim().min(1, "El email es obligatorio").email("Email inválido"),
@@ -23,7 +29,17 @@ export default function Login() {
   const { isError: backendOffline, refetch: retryHealth } = useGetHealthQuery();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
+
+  useEffect(() => {
+    const oauthError = searchParams.get("error");
+    if (!oauthError) return;
+    setServerError(OAUTH_ERRORS[oauthError] ?? authErrorMessage(oauthError, "No se pudo completar el inicio de sesión con Google."));
+    const next = new URLSearchParams(searchParams);
+    next.delete("error");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const onSubmit = async (values: Form) => {
     setServerError("");

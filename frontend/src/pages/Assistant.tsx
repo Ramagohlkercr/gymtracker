@@ -9,6 +9,7 @@ interface Msg {
 
 const SUGGESTIONS = [
   "¿Qué ejercicios de pecho sin equipo hay?",
+  "¿Cuáles son las rutinas destacadas?",
   "Recomendame una rutina de 35 min o menos sin equipo",
   "Recomendame una rutina principiante de menos de 45 minutos",
   "Listame ejercicios de dificultad 4 o más",

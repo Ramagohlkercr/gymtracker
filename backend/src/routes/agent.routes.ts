@@ -29,8 +29,15 @@ const tools: Anthropic.Tool[] = [
   },
   {
     name: "search_routines",
-    description: "Lista rutinas, opcionalmente filtradas por nivel (principiante, intermedio, avanzado). Incluye sus ejercicios.",
-    input_schema: { type: "object", properties: { level: { type: "string" } } },
+    description: "Lista rutinas, opcionalmente filtradas por texto, nivel (principiante, intermedio, avanzado) o si son destacadas. Incluye sus ejercicios.",
+    input_schema: {
+      type: "object",
+      properties: {
+        search: { type: "string", description: "Texto a buscar en el nombre de la rutina" },
+        level: { type: "string", description: "principiante, intermedio o avanzado" },
+        featured: { type: "boolean", description: "true para listar solo rutinas destacadas" },
+      },
+    },
   },
   {
     name: "recommend_routine",
@@ -56,8 +63,13 @@ async function runTool(name: string, input: Record<string, unknown>) {
   }
   if (name === "search_routines") {
     const filter: Record<string, unknown> = {};
+    if (typeof input.search === "string" && input.search.trim()) {
+      filter.name = { $regex: escapeRegex(input.search.trim()), $options: "i" };
+    }
     if (typeof input.level === "string" && input.level) filter.level = input.level;
+    if (typeof input.featured === "boolean") filter.featured = input.featured;
     return Routine.find(filter)
+      .sort({ featured: -1, createdAt: -1 })
       .limit(10)
       .populate({ path: "exercises", match: { active: true }, select: "name muscleGroup requiresEquipment" })
       .lean();
@@ -69,7 +81,8 @@ async function runTool(name: string, input: Record<string, unknown>) {
       filter.durationMinutes = { $lte: input.maxDurationMinutes };
     }
     const list = await Routine.find(filter)
-      .limit(10)
+      .sort({ featured: -1, durationMinutes: 1 })
+      .limit(input.withoutEquipment === true ? 25 : 10)
       .populate<{ exercises: { name: string; muscleGroup: string; requiresEquipment: boolean }[] }>({
         path: "exercises",
         match: { active: true },
@@ -77,7 +90,7 @@ async function runTool(name: string, input: Record<string, unknown>) {
       })
       .lean();
     if (input.withoutEquipment === true) {
-      return list.filter((r) => r.exercises.every((e) => !e.requiresEquipment));
+      return list.filter((r) => r.exercises.length > 0 && r.exercises.every((e) => !e.requiresEquipment)).slice(0, 10);
     }
     return list;
   }

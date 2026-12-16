@@ -58,8 +58,17 @@ export const swaggerSpec = {
       [{ name: "hard", in: "query", type: "boolean", description: "Si es true realiza baja física definitiva" }],
     ),
     ...crud("Routines", "/api/routines", "Routine", [
-      { name: "level", in: "query", type: "string" },
-      { name: "featured", in: "query", type: "boolean" },
+      { name: "level", in: "query", type: "string", enum: ["principiante", "intermedio", "avanzado"] },
+      { name: "featured", in: "query", type: "boolean", description: "Filtrar por rutinas destacadas o no destacadas" },
+      { name: "minDuration", in: "query", type: "integer", description: "Duración mínima en minutos" },
+      { name: "maxDuration", in: "query", type: "integer", description: "Duración máxima en minutos" },
+      {
+        name: "sort",
+        in: "query",
+        type: "string",
+        enum: ["recent", "duration_asc", "duration_desc", "name"],
+        description: "Ordenamiento de resultados",
+      },
     ]),
     "/api/uploads": {
       post: { tags: ["Uploads"], summary: "Subir imagen a S3/R2 (admin)", security: secured, consumes: ["multipart/form-data"], parameters: [{ name: "image", in: "formData", type: "file", required: true }], responses: { 201: { description: "URL pública", schema: { type: "object", properties: { url: { type: "string" } } } }, 400: errs[400], 401: errs[401], 403: errs[403] } },

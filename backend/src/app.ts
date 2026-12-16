@@ -29,7 +29,7 @@ app.get("/api/health", (_req, res) =>
     features: {
       googleAuth: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
       uploads: Boolean(env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_PUBLIC_URL),
-      agent: Boolean(env.ANTHROPIC_API_KEY),
+      agent: Boolean(env.GEMINI_API_KEY || env.ANTHROPIC_API_KEY),
     },
   }),
 );

@@ -65,7 +65,7 @@ export default function Assistant() {
 
       {health && !health.features.agent && (
         <div className="alert warning">
-          El agente LLM no está configurado en el servidor (falta <code>ANTHROPIC_API_KEY</code>).
+          El agente LLM no está configurado en el servidor (falta <code>GEMINI_API_KEY</code> o <code>ANTHROPIC_API_KEY</code>).
         </div>
       )}
 

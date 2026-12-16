@@ -10,6 +10,9 @@ import { escapeRegex } from "../lib/schemas.js";
 
 export const agentRouter = Router();
 
+const SYSTEM_PROMPT =
+  "Sos el asistente de GymTracker. Respondé en español, de forma breve y clara. Para responder usá SIEMPRE las herramientas y basate solo en los datos reales de la aplicación; si no hay datos, decilo.";
+
 const bodySchema = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(2000) })).min(1).max(30),
 });
@@ -97,9 +100,66 @@ async function runTool(name: string, input: Record<string, unknown>) {
   return { error: "Herramienta desconocida" };
 }
 
-agentRouter.post("/chat", requireAuth, async (req, res) => {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, "El agente no está configurado (falta ANTHROPIC_API_KEY)");
-  const { messages } = bodySchema.parse(req.body);
+interface GeminiPart {
+  text?: string;
+  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionResponse?: { name: string; response: { result: unknown } };
+}
+interface GeminiContent {
+  role: "user" | "model";
+  parts: GeminiPart[];
+}
+
+async function runWithGemini(messages: { role: "user" | "assistant"; content: string }[]) {
+  const declarations = tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.input_schema,
+  }));
+  const contents: GeminiContent[] = messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const toolsUsed = new Set<string>();
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`;
+
+  for (let i = 0; i < 5; i++) {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY! },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        tools: [{ functionDeclarations: declarations }],
+        contents,
+      }),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => "");
+      console.error("Error de Gemini API:", resp.status, errBody);
+      throw new HttpError(502, "No se pudo consultar al modelo de IA en este momento");
+    }
+    const data = (await resp.json()) as { candidates?: { content?: GeminiContent }[] };
+    const modelContent = data.candidates?.[0]?.content;
+    const parts = modelContent?.parts ?? [];
+    const calls = parts.filter((p) => p.functionCall);
+    if (calls.length === 0) {
+      const reply = parts.flatMap((p) => (p.text ? [p.text] : [])).join("\n").trim();
+      return { reply: reply || "No pude generar una respuesta.", toolsUsed: [...toolsUsed] };
+    }
+    contents.push({ role: "model", parts });
+    const responses: GeminiPart[] = [];
+    for (const p of calls) {
+      const fc = p.functionCall!;
+      toolsUsed.add(fc.name);
+      const out = await runTool(fc.name, fc.args ?? {});
+      responses.push({ functionResponse: { name: fc.name, response: { result: out } } });
+    }
+    contents.push({ role: "user", parts: responses });
+  }
+  return { reply: "No pude completar la consulta, probá reformularla.", toolsUsed: [...toolsUsed] };
+}
+
+async function runWithAnthropic(messages: { role: "user" | "assistant"; content: string }[]) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const convo: Anthropic.MessageParam[] = messages.map((m) => ({ role: m.role, content: m.content }));
   const toolsUsed = new Set<string>();
@@ -110,8 +170,7 @@ agentRouter.post("/chat", requireAuth, async (req, res) => {
       response = await client.messages.create({
         model: env.AGENT_MODEL,
         max_tokens: 1024,
-        system:
-          "Sos el asistente de GymTracker. Respondé en español, de forma breve y clara. Para responder usá SIEMPRE las herramientas y basate solo en los datos reales de la aplicación; si no hay datos, decilo.",
+        system: SYSTEM_PROMPT,
         tools,
         messages: convo,
       });
@@ -121,7 +180,7 @@ agentRouter.post("/chat", requireAuth, async (req, res) => {
     }
     if (response.stop_reason !== "tool_use") {
       const reply = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
-      return res.json({ reply, toolsUsed: [...toolsUsed] });
+      return { reply, toolsUsed: [...toolsUsed] };
     }
     convo.push({ role: "assistant", content: response.content });
     const results: Anthropic.ToolResultBlockParam[] = [];
@@ -134,5 +193,14 @@ agentRouter.post("/chat", requireAuth, async (req, res) => {
     }
     convo.push({ role: "user", content: results });
   }
-  res.json({ reply: "No pude completar la consulta, probá reformularla.", toolsUsed: [...toolsUsed] });
+  return { reply: "No pude completar la consulta, probá reformularla.", toolsUsed: [...toolsUsed] };
+}
+
+agentRouter.post("/chat", requireAuth, async (req, res) => {
+  if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) {
+    throw new HttpError(503, "El agente no está configurado (falta GEMINI_API_KEY o ANTHROPIC_API_KEY)");
+  }
+  const { messages } = bodySchema.parse(req.body);
+  const result = env.GEMINI_API_KEY ? await runWithGemini(messages) : await runWithAnthropic(messages);
+  res.json(result);
 });

@@ -24,6 +24,7 @@ uploadsRouter.post("/", requireAdmin, upload.single("image"), async (req, res) =
   const s3 = new S3Client({
     region: env.S3_REGION,
     endpoint: env.S3_ENDPOINT,
+    forcePathStyle: Boolean(env.S3_ENDPOINT),
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
   });
   const key = `exercises/${randomUUID()}.${ext}`;

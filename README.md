@@ -21,7 +21,7 @@ Trabajo Práctico Final — Metodologías y Desarrollos Web (UAI, 2026).
 | Frontend | React, Vite, TypeScript, React Router, React Hook Form, Zod |
 | Estado global | Redux Toolkit y RTK Query |
 | Almacenamiento de imágenes | Cloudflare R2 / Amazon S3 |
-| Agente LLM | Anthropic API con _tool use_ |
+| Agente LLM | Google Gemini / Anthropic API con _tool use_ |
 | Documentación de la API | Swagger 2.0 (`/api/docs`) |
 
 ## Arquitectura
@@ -88,7 +88,8 @@ Usuarios creados por el seed: `admin@gymtracker.test` (admin) y `user@gymtracker
 | `BETTER_AUTH_SECRET` | Secreto aleatorio de 32+ caracteres |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciales OAuth de Google (opcional) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | Almacenamiento de imágenes (opcional) |
-| `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM (opcional; por defecto `claude-sonnet-4-5-20250929`) |
+| `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM con Anthropic (opcional; por defecto `claude-sonnet-4-5-20250929`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Agente LLM con Google Gemini gratuito (opcional; por defecto `gemini-2.5-flash`) |
 | `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | Contraseñas de los usuarios del seed (opcional) |
 
 ### Frontend (`frontend/.env.example`)

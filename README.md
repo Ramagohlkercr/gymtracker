@@ -89,7 +89,7 @@ Usuarios creados por el seed: `admin@gymtracker.test` (admin) y `user@gymtracker
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciales OAuth de Google (opcional) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | Almacenamiento de imágenes (opcional) |
 | `ANTHROPIC_API_KEY`, `AGENT_MODEL` | Agente LLM con Anthropic (opcional; por defecto `claude-sonnet-4-5-20250929`) |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Agente LLM con Google Gemini gratuito (opcional; por defecto `gemini-2.5-flash`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Agente LLM con Google Gemini gratuito (opcional; por defecto `gemini-3.5-flash-lite`) |
 | `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | Contraseñas de los usuarios del seed (opcional) |
 
 ### Frontend (`frontend/.env.example`)
